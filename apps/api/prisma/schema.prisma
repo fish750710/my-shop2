@@ -1,0 +1,286 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  // output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 店家資訊
+model Store {
+  id           String         @id @default(cuid())
+  uuid         String         @unique @default(uuid())
+  name         String // 店家名稱
+  address      String // 地址
+  phone        String // 電話
+  logoUrl      String? // 店家Logo圖片網址
+  email        String // 電子郵件
+  domain       String         @unique // 網域名稱
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  products     Product[] // 1對多關係，一個店家多商品
+  Category     Category[]
+  CategorySpec CategorySpec[]
+  SpecOption   SpecOption[]
+  Banner       Banner[]
+  User         User[]
+  Order        Order[]
+  Cart         Cart[]
+}
+
+// 商品資訊
+model Product {
+  id                  String         @id @default(cuid())
+  uuid                String         @unique @default(uuid())
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  title               String // 商品名稱
+  price               Int // 價格
+  originalPrice       Int // 原價
+  costPrice           Int? // 成本價
+  vipPrice            Int? // 會員價
+  imageUrl            String? // 圖片網址
+  brand               String // 品牌
+  description         String? // 商品描述
+  spec                Json? // 規格
+  stock               Int // 庫存
+  isUnlimitedQuantity Boolean        @default(false) // 無限數量
+  isOutOfStockOrders  Boolean        @default(false) // 缺貨接單
+  isPreOrder          Boolean        @default(false) // 預購商品
+  unit                String // 單位
+  isActive            Boolean        @default(true)
+  specOption          CategorySpec[]
+  sort                Int // 排序
+  releaseTime         DateTime? // 預計上架日期
+  salesTime           DateTime? // 預計銷售日期
+  endSalesTime        DateTime? // 預計結束銷售日期
+  tags                String[]
+  weight              Int? // 重量
+
+  Store   Store  @relation(fields: [storeId], references: [id])
+  storeId String
+
+  Category   Category    @relation(fields: [categoryId], references: [id])
+  categoryId String
+  OrderItem  OrderItem[]
+  CartItem   CartItem[]
+}
+
+// 商品分類
+model Category {
+  id        String         @id @default(cuid())
+  name      String         @unique
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  products  Product[] // 1對多關係，一個分類多商品
+  spec      CategorySpec[]
+
+  Store   Store  @relation(fields: [storeId], references: [id])
+  storeId String
+}
+
+// 商品規格
+model CategorySpec {
+  id         String       @id @default(cuid())
+  name       String // 規格名稱
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  SpecOption SpecOption[] // 規格選項，存儲為JSON陣列
+
+  categoryId String // 所屬分類ID
+  category   Category @relation(fields: [categoryId], references: [id])
+
+  Store     Store    @relation(fields: [storeId], references: [id])
+  storeId   String
+  Product   Product? @relation(fields: [productId], references: [id])
+  productId String?
+}
+
+// 商品規格選項
+model SpecOption {
+  id        String   @id @default(cuid())
+  name      String // 規格選項名稱
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  CategorySpecId String // 所屬規格ID
+  CategorySpec   CategorySpec @relation(fields: [CategorySpecId], references: [id])
+
+  Store   Store  @relation(fields: [storeId], references: [id])
+  storeId String
+}
+
+model Banner {
+  id        String   @id @default(cuid())
+  title     String
+  imageUrl  String?
+  link      String? // 點擊後的連結
+  sort      Int?     @default(1) // 排序
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  Store   Store  @relation(fields: [storeId], references: [id])
+  storeId String
+}
+
+model User {
+  id                     String    @id @default(cuid())
+  email                  String    @unique
+  password               String
+  name                   String?
+  phone                  String
+  role                   String    @default("customer") // "customer" | "admin" | "super_admin"
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  language               String?   @default("zh-TW")
+  isBlacklist            Boolean?  @default(false) // 黑名單 
+  totalConsumptionAmount Int? // 總共消費金額
+  contactNumber          String? // 連絡電話
+  address                String?
+  lastLoginTime          DateTime? // 後登入時間
+
+  Store    Store?     @relation(fields: [storeId], references: [id])
+  storeId  String? // admin 若屬於某家店會帶 storeId
+  Order    Order[]
+  CartItem CartItem[]
+  Cart     Cart[]
+}
+
+// admin 註冊帳號需邀請碼
+model InviteCode {
+  id        String    @id @default(cuid())
+  code      String    @unique // 邀請碼
+  role      String    @default("admin") // 預設被邀請人角色
+  isUsed    Boolean   @default(false) // 已使用
+  expiresAt DateTime? // 過期時間（可選）
+  createdAt DateTime  @default(now())
+  storeId   String // 店家 ID
+}
+
+// 訂單
+model Order {
+  id        String   @id @default(cuid())
+  uuid      String   @unique @default(uuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  status         OrderStatusEnum   @default(PENDING) // 訂單狀態
+  deliveryMethod String // 配送方式
+  // deliveryStatus String // 配送狀態
+  fee            Int // 運費
+  paymentMethod  PaymentMethodEnum
+  paymentStatus  PaymentStatusEnum @default(UNPAID)
+  cancelReason   String? // 取消原因
+
+  recipientName  String // 收件人
+  recipientPhone String // 收件人電話
+
+  currency String? @default("NTD")
+  subtotal Int // 稅前金額
+  tax      Int // 稅額
+  total    Int // 總金額
+  note     String? // 額外備註
+  discount String? // 優惠劵
+
+  items OrderItem[] // 關聯的訂單明細
+
+  user    User?   @relation(fields: [userId], references: [id])
+  userId  String? // 可選，可能是會員 ID
+  store   Store   @relation(fields: [storeId], references: [id])
+  storeId String // 關聯到店家
+}
+
+// 訂單明細
+model OrderItem {
+  id              String  @id @default(cuid())
+  quantity        Int
+  // price           Int // 單價
+  total           Int // 小計 = 單價 * 數量
+  note            String?
+  discount        String? // 優惠劵
+  // productName     String
+  productSnapshot Json? // 當下商品完整資料
+
+  order     Order   @relation(fields: [orderId], references: [id])
+  orderId   String
+  product   Product @relation(fields: [productId], references: [id])
+  productId String
+
+  // createdAt DateTime @default(now())
+  // updatedAt DateTime @updatedAt
+}
+
+model Cart {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  storeId String
+  store   Store  @relation(fields: [storeId], references: [id])
+
+  items CartItem[] @relation("CartItems")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// 購物車商品細節
+model CartItem {
+  id       String  @id @default(cuid())
+  quantity Int     @default(1)
+  note     String?
+
+  cartId String
+  cart   Cart   @relation("CartItems", fields: [cartId], references: [id], onDelete: Cascade)
+
+  productId String
+  product   Product @relation(fields: [productId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  User      User?    @relation(fields: [userId], references: [id])
+  userId    String?
+}
+
+enum OrderStatusEnum {
+  PENDING // 待處理
+  CONFIRMED // 已確認
+  PREPARING // 處理中
+  COMPLETED // 已完成
+  CANCELLED // 已取消
+  SHIPPED // 已出貨
+  DELIVERED // 已送達
+}
+
+enum PaymentMethodEnum {
+  CASH
+  CREDIT_CARD
+  LINE_PAY
+}
+
+enum PaymentStatusEnum {
+  UNPAID // 未付
+  PAID // 已付
+  REFUNDED // 已退款
+  PARTIAL_REFUND // 部分退款
+}
+
+enum UserRoleEnum {
+  CUSTOMER
+  ADMIN
+  SUPER_ADMIN
+}
+
+// npx prisma migrate dev --name init
+// npx prisma migrate dev --name xxx
+// npx prisma migrate reset 刪除所有資料並重新建立資料庫
+// pnpm db:push 開發時用
